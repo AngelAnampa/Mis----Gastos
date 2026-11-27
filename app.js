@@ -3,9 +3,12 @@ import {
     getFirestore, collection, addDoc, onSnapshot, 
     deleteDoc, doc, query, orderBy 
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+    getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // ==========================================
-// PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE
+// CONFIGURACIÓN DE FIREBASE Y ACCESO
 // ==========================================
 const firebaseConfig = {
     apiKey: "AIzaSyCYscMrtwwOrNJeIFJ1KUzt24rAtsXvhpE",
@@ -16,10 +19,23 @@ const firebaseConfig = {
     appId: "1:952216540611:web:d49a52c945bc8e666f9976"
 };
 
+// Cambia este correo por el tuyo exacto
+const CORREO_AUTORIZADO = "tu_correo@gmail.com";
+
 // Inicializar Firebase
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
 const gastosRef = collection(db, "gastos");
+
+// Elementos de Auth
+const authGate = document.getElementById("auth-gate");
+const mainApp = document.getElementById("main-app");
+const btnLoginGoogle = document.getElementById("btn-login-google");
+const btnLogout = document.getElementById("btn-logout");
+const userBadge = document.getElementById("user-badge");
+const authStatusMsg = document.getElementById("auth-status-msg");
 
 // Elementos del DOM
 const form = document.getElementById("gasto-form");
@@ -43,6 +59,60 @@ const closeModal = document.getElementById("close-modal");
 
 let imagenComprimidaActual = null;
 let todosLosGastos = [];
+let unsubscribeGastos = null;
+
+// Iniciar sesión con Google
+btnLoginGoogle.addEventListener("click", async () => {
+    authStatusMsg.textContent = "";
+    btnLoginGoogle.disabled = true;
+    btnLoginGoogle.textContent = "VERIFICANDO...";
+    try {
+        await signInWithPopup(auth, provider);
+    } catch (error) {
+        console.error("Error de login:", error);
+        authStatusMsg.textContent = "No se pudo completar el inicio de sesión.";
+    } finally {
+        btnLoginGoogle.disabled = false;
+        btnLoginGoogle.textContent = "CONTINUAR CON GOOGLE";
+    }
+});
+
+// Cerrar sesión
+btnLogout.addEventListener("click", async () => {
+    if (unsubscribeGastos) {
+        unsubscribeGastos();
+        unsubscribeGastos = null;
+    }
+    await signOut(auth);
+});
+
+// Vigilar estado de autenticación
+onAuthStateChanged(auth, (user) => {
+    if (user && user.email && user.email.toLowerCase() === CORREO_AUTORIZADO.toLowerCase()) {
+        authGate.style.display = "none";
+        mainApp.style.display = "block";
+        userBadge.textContent = `SESIÓN: ${user.email}`;
+        authStatusMsg.textContent = "";
+        iniciarEscuchaGastos();
+    } else if (user) {
+        if (unsubscribeGastos) {
+            unsubscribeGastos();
+            unsubscribeGastos = null;
+        }
+        mainApp.style.display = "none";
+        authGate.style.display = "flex";
+        authStatusMsg.textContent = `La cuenta ${user.email} no está autorizada para este inventario.`;
+        signOut(auth);
+    } else {
+        if (unsubscribeGastos) {
+            unsubscribeGastos();
+            unsubscribeGastos = null;
+        }
+        todosLosGastos = [];
+        mainApp.style.display = "none";
+        authGate.style.display = "flex";
+    }
+});
 
 // Comprimir imagen para que suba rápido con datos móviles
 function comprimirImagen(file, maxWidth = 800, quality = 0.7) {
@@ -108,6 +178,11 @@ removeImgBtn.addEventListener("click", () => {
 // Guardar gasto en la nube
 form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!auth.currentUser || auth.currentUser.email.toLowerCase() !== CORREO_AUTORIZADO.toLowerCase()) {
+        alert("Debes iniciar sesión con tu cuenta autorizada.");
+        return;
+    }
+
     btnSubmit.disabled = true;
     btnSubmit.textContent = "SINCRONIZANDO...";
 
@@ -137,31 +212,37 @@ form.addEventListener("submit", async (e) => {
         fileStatus.style.color = "#8b9bb4";
     } catch (error) {
         console.error("Error al guardar:", error);
-        alert("Error al conectar con Firebase. Revisa tus credenciales o conexión.");
+        alert("Error al guardar en Firebase. Verifica tu sesión, reglas y conexión.");
     } finally {
         btnSubmit.disabled = false;
         btnSubmit.textContent = "GUARDAR EN INVENTARIO";
     }
 });
 
-// Escuchar cambios en tiempo real
-const q = query(gastosRef, orderBy("timestamp", "desc"));
+// Escuchar cambios en tiempo real solo cuando hay sesión válida
+function iniciarEscuchaGastos() {
+    if (unsubscribeGastos) {
+        unsubscribeGastos();
+    }
 
-onSnapshot(q, (snapshot) => {
-    todosLosGastos = [];
-    snapshot.forEach((docSnap) => {
-        todosLosGastos.push({ id: docSnap.id, ...docSnap.data() });
+    const q = query(gastosRef, orderBy("timestamp", "desc"));
+
+    unsubscribeGastos = onSnapshot(q, (snapshot) => {
+        todosLosGastos = [];
+        snapshot.forEach((docSnap) => {
+            todosLosGastos.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        renderizarGastos();
+    }, (error) => {
+        console.error("Error de lectura:", error);
+        listaGastos.innerHTML = `
+            <div class="empty-state">
+                <h3>[ ERROR DE ACCESO ]</h3>
+                <p>Revisa las reglas de Firestore y tu cuenta iniciada.</p>
+            </div>
+        `;
     });
-    renderizarGastos();
-}, (error) => {
-    console.error("Error de lectura:", error);
-    listaGastos.innerHTML = `
-        <div class="empty-state">
-            <h3>[ ERROR DE CONEXIÓN ]</h3>
-            <p>Verifica que hayas pegado bien tu firebaseConfig en app.js</p>
-        </div>
-    `;
-});
+}
 
 // Renderizar tarjetas
 function renderizarGastos() {
