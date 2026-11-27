@@ -9,13 +9,31 @@
 </head>
 <body>
 
-    <div class="container">
+    <!-- Pantalla de acceso privado -->
+    <div id="auth-gate" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;">
+        <div class="panel" style="max-width: 440px; width: 100%;">
+            <span class="badge">AJAD // AUTH LOCK</span>
+            <h2 style="margin-top: 12px;">ACCESO RESTRINGIDO</h2>
+            <p style="margin: 12px 0 20px; opacity: 0.85;">Inicia sesión con tu cuenta de Google autorizada para desbloquear tu inventario.</p>
+            <button id="btn-login-google" type="button" class="btn-cyber" style="width: 100%;">
+                CONTINUAR CON GOOGLE
+            </button>
+            <p id="auth-status-msg" style="margin-top: 14px; font-size: 0.95rem; color: #ff5566;"></p>
+        </div>
+    </div>
+
+    <!-- Aplicación principal (oculta hasta validar sesión) -->
+    <div class="container" id="main-app" style="display: none;">
         <!-- Cabecera estilo HUD -->
         <header class="hud-header">
             <div class="title-box">
                 <span class="badge"> AJAD // ONLINE</span>
                 <h1>AHORRAR & GASTAR <span class="neon-text">TRACKER</span></h1>
                 <p>Registro táctico de compras, boletas e inventario en la nube</p>
+                <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span id="user-badge" style="font-size: 0.85rem; opacity: 0.8;"></span>
+                    <button id="btn-logout" type="button" style="padding: 4px 10px; font-size: 0.8rem; cursor: pointer;">Cerrar sesión</button>
+                </div>
             </div>
             <div class="stats-box">
                 <div class="stat-card">
