@@ -20,7 +20,7 @@ const firebaseConfig = {
 };
 
 // Cambia este correo por el tuyo exacto
-const CORREO_AUTORIZADO = "tu_correo@gmail.com";
+const CORREO_AUTORIZADO = "angeljesusanampadiaz@gmail.com";
 
 // Inicializar Firebase
 const app = initializeApp(firebaseConfig);
