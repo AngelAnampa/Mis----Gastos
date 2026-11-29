@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { 
-    getFirestore, collection, addDoc, onSnapshot, 
-    deleteDoc, doc, query, orderBy 
+import {
+    getFirestore, collection, addDoc, onSnapshot,
+    deleteDoc, doc, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
     getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
@@ -19,8 +19,9 @@ const firebaseConfig = {
     appId: "1:952216540611:web:d49a52c945bc8e666f9976"
 };
 
-// Cambia este correo por el tuyo exacto
 const CORREO_AUTORIZADO = "angeljesusanampadiaz@gmail.com";
+const CATEGORIAS_VALIDAS = ["Comida", "Gaming", "Transporte", "Estudios", "Otros"];
+const MAX_BASE64_LENGTH = 900000;
 
 // Inicializar Firebase
 const app = initializeApp(firebaseConfig);
@@ -61,6 +62,36 @@ let imagenComprimidaActual = null;
 let todosLosGastos = [];
 let unsubscribeGastos = null;
 
+function esUsuarioAutorizado(user) {
+    return Boolean(
+        user &&
+        typeof user.email === "string" &&
+        user.email.trim().toLowerCase() === CORREO_AUTORIZADO.toLowerCase()
+    );
+}
+
+function limpiarVistaPrivada() {
+    if (unsubscribeGastos) {
+        unsubscribeGastos();
+        unsubscribeGastos = null;
+    }
+    todosLosGastos = [];
+    userBadge.textContent = "";
+    listaGastos.innerHTML = "";
+    totalGastadoEl.textContent = "S/ 0.00";
+    totalItemsEl.textContent = "0";
+}
+
+function resetearFormularioImagen() {
+    imagenComprimidaActual = null;
+    inputCamara.value = "";
+    inputGaleria.value = "";
+    imagePreview.src = "";
+    previewContainer.classList.add("hidden");
+    fileStatus.textContent = "Ninguna imagen seleccionada";
+    fileStatus.style.color = "#8b9bb4";
+}
+
 // Iniciar sesión con Google
 btnLoginGoogle.addEventListener("click", async () => {
     authStatusMsg.textContent = "";
@@ -79,82 +110,107 @@ btnLoginGoogle.addEventListener("click", async () => {
 
 // Cerrar sesión
 btnLogout.addEventListener("click", async () => {
-    if (unsubscribeGastos) {
-        unsubscribeGastos();
-        unsubscribeGastos = null;
+    limpiarVistaPrivada();
+    resetearFormularioImagen();
+    form.reset();
+    try {
+        await signOut(auth);
+    } catch (error) {
+        console.error("Error al cerrar sesión:", error);
     }
-    await signOut(auth);
 });
 
 // Vigilar estado de autenticación
-onAuthStateChanged(auth, (user) => {
-    if (user && user.email && user.email.toLowerCase() === CORREO_AUTORIZADO.toLowerCase()) {
+onAuthStateChanged(auth, async (user) => {
+    if (esUsuarioAutorizado(user)) {
         authGate.style.display = "none";
         mainApp.style.display = "block";
         userBadge.textContent = `SESIÓN: ${user.email}`;
         authStatusMsg.textContent = "";
         iniciarEscuchaGastos();
     } else if (user) {
-        if (unsubscribeGastos) {
-            unsubscribeGastos();
-            unsubscribeGastos = null;
-        }
+        limpiarVistaPrivada();
         mainApp.style.display = "none";
         authGate.style.display = "flex";
         authStatusMsg.textContent = `La cuenta ${user.email} no está autorizada para este inventario.`;
-        signOut(auth);
-    } else {
-        if (unsubscribeGastos) {
-            unsubscribeGastos();
-            unsubscribeGastos = null;
+        try {
+            await signOut(auth);
+        } catch (error) {
+            console.error("Error al cerrar sesión no autorizada:", error);
         }
-        todosLosGastos = [];
+    } else {
+        limpiarVistaPrivada();
         mainApp.style.display = "none";
         authGate.style.display = "flex";
     }
 });
 
-// Comprimir imagen para que suba rápido con datos móviles
+// Comprimir imagen de forma segura para evitar bloqueos y exceder límites de Firestore
 function comprimirImagen(file, maxWidth = 800, quality = 0.7) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith("image/")) {
+            reject(new Error("El archivo seleccionado no es una imagen válida."));
+            return;
+        }
+
         const reader = new FileReader();
-        reader.readAsDataURL(file);
+        reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
         reader.onload = (event) => {
             const img = new Image();
-            img.src = event.target.result;
+            img.onerror = () => reject(new Error("No se pudo decodificar la imagen."));
             img.onload = () => {
-                const canvas = document.createElement("canvas");
-                let width = img.width;
-                let height = img.height;
+                try {
+                    const canvas = document.createElement("canvas");
+                    let width = img.width;
+                    let height = img.height;
 
-                if (width > maxWidth) {
-                    height = Math.round((height * maxWidth) / width);
-                    width = maxWidth;
+                    if (width > maxWidth) {
+                        height = Math.round((height * maxWidth) / width);
+                        width = maxWidth;
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    let dataUrl = canvas.toDataURL("image/jpeg", quality);
+                    if (dataUrl.length > MAX_BASE64_LENGTH) {
+                        dataUrl = canvas.toDataURL("image/jpeg", 0.45);
+                    }
+                    if (dataUrl.length > MAX_BASE64_LENGTH) {
+                        reject(new Error("La imagen sigue siendo muy pesada para guardarse en la base de datos."));
+                        return;
+                    }
+
+                    resolve(dataUrl);
+                } catch (err) {
+                    reject(err);
                 }
-
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext("2d");
-                ctx.drawImage(img, 0, 0, width, height);
-
-                resolve(canvas.toDataURL("image/jpeg", quality));
             };
+            img.src = event.target.result;
         };
+        reader.readAsDataURL(file);
     });
 }
 
-// Manejar tanto foto de cámara como de galería
 async function procesarArchivoSeleccionado(file) {
     if (!file) return;
     fileStatus.textContent = "⏳ Optimizando imagen...";
     fileStatus.style.color = "#00f3ff";
-    
-    imagenComprimidaActual = await comprimirImagen(file);
-    imagePreview.src = imagenComprimidaActual;
-    previewContainer.classList.remove("hidden");
-    
-    fileStatus.textContent = "✅ Imagen lista para guardar";
-    fileStatus.style.color = "#0aff68";
+
+    try {
+        imagenComprimidaActual = await comprimirImagen(file);
+        imagePreview.src = imagenComprimidaActual;
+        previewContainer.classList.remove("hidden");
+        fileStatus.textContent = "✅ Imagen lista para guardar";
+        fileStatus.style.color = "#0aff68";
+    } catch (error) {
+        console.error("Error de imagen:", error);
+        resetearFormularioImagen();
+        fileStatus.textContent = error.message || "Error al procesar la imagen";
+        fileStatus.style.color = "#ff5566";
+    }
 }
 
 inputCamara.addEventListener("change", function () {
@@ -165,21 +221,30 @@ inputGaleria.addEventListener("change", function () {
     procesarArchivoSeleccionado(this.files[0]);
 });
 
-// Quitar imagen seleccionada
-removeImgBtn.addEventListener("click", () => {
-    imagenComprimidaActual = null;
-    inputCamara.value = "";
-    inputGaleria.value = "";
-    previewContainer.classList.add("hidden");
-    fileStatus.textContent = "Ninguna imagen seleccionada";
-    fileStatus.style.color = "#8b9bb4";
-});
+removeImgBtn.addEventListener("click", resetearFormularioImagen);
 
 // Guardar gasto en la nube
 form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!auth.currentUser || auth.currentUser.email.toLowerCase() !== CORREO_AUTORIZADO.toLowerCase()) {
+
+    if (!esUsuarioAutorizado(auth.currentUser)) {
         alert("Debes iniciar sesión con tu cuenta autorizada.");
+        return;
+    }
+
+    const titulo = document.getElementById("titulo").value.trim();
+    const monto = Number.parseFloat(document.getElementById("monto").value);
+    const categoriaRaw = document.getElementById("categoria").value;
+    const categoria = CATEGORIAS_VALIDAS.includes(categoriaRaw) ? categoriaRaw : "Otros";
+    const notas = document.getElementById("notas").value.trim();
+
+    if (!titulo) {
+        alert("Ingresa un concepto o título para el gasto.");
+        return;
+    }
+
+    if (!Number.isFinite(monto) || monto <= 0) {
+        alert("Ingresa un monto válido mayor a 0.");
         return;
     }
 
@@ -188,11 +253,11 @@ form.addEventListener("submit", async (e) => {
 
     try {
         const nuevoGasto = {
-            titulo: document.getElementById("titulo").value.trim(),
-            monto: parseFloat(document.getElementById("monto").value),
-            categoria: document.getElementById("categoria").value,
-            notas: document.getElementById("notas").value.trim(),
-            imagen: imagenComprimidaActual,
+            titulo,
+            monto,
+            categoria,
+            notas,
+            imagen: imagenComprimidaActual || null,
             timestamp: Date.now(),
             fecha: new Date().toLocaleDateString("es-PE", {
                 day: "2-digit",
@@ -206,10 +271,7 @@ form.addEventListener("submit", async (e) => {
         await addDoc(gastosRef, nuevoGasto);
 
         form.reset();
-        imagenComprimidaActual = null;
-        previewContainer.classList.add("hidden");
-        fileStatus.textContent = "Ninguna imagen seleccionada";
-        fileStatus.style.color = "#8b9bb4";
+        resetearFormularioImagen();
     } catch (error) {
         console.error("Error al guardar:", error);
         alert("Error al guardar en Firebase. Verifica tu sesión, reglas y conexión.");
@@ -221,6 +283,10 @@ form.addEventListener("submit", async (e) => {
 
 // Escuchar cambios en tiempo real solo cuando hay sesión válida
 function iniciarEscuchaGastos() {
+    if (!esUsuarioAutorizado(auth.currentUser)) {
+        return;
+    }
+
     if (unsubscribeGastos) {
         unsubscribeGastos();
     }
@@ -228,43 +294,63 @@ function iniciarEscuchaGastos() {
     const q = query(gastosRef, orderBy("timestamp", "desc"));
 
     unsubscribeGastos = onSnapshot(q, (snapshot) => {
+        if (!esUsuarioAutorizado(auth.currentUser)) {
+            limpiarVistaPrivada();
+            return;
+        }
+
         todosLosGastos = [];
         snapshot.forEach((docSnap) => {
-            todosLosGastos.push({ id: docSnap.id, ...docSnap.data() });
+            const data = docSnap.data();
+            const montoNum = Number(data.monto);
+            todosLosGastos.push({
+                id: docSnap.id,
+                titulo: typeof data.titulo === "string" ? data.titulo : "Sin título",
+                monto: Number.isFinite(montoNum) ? montoNum : 0,
+                categoria: CATEGORIAS_VALIDAS.includes(data.categoria) ? data.categoria : "Otros",
+                notas: typeof data.notas === "string" ? data.notas : "",
+                imagen: typeof data.imagen === "string" && data.imagen.startsWith("data:image/") ? data.imagen : null,
+                fecha: typeof data.fecha === "string" ? data.fecha : ""
+            });
         });
         renderizarGastos();
     }, (error) => {
         console.error("Error de lectura:", error);
-        listaGastos.innerHTML = `
-            <div class="empty-state">
-                <h3>[ ERROR DE ACCESO ]</h3>
-                <p>Revisa las reglas de Firestore y tu cuenta iniciada.</p>
-            </div>
-        `;
+        listaGastos.innerHTML = "";
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        const h3 = document.createElement("h3");
+        h3.textContent = "[ ERROR DE ACCESO ]";
+        const p = document.createElement("p");
+        p.textContent = "Revisa las reglas de Firestore y tu cuenta iniciada.";
+        empty.append(h3, p);
+        listaGastos.appendChild(empty);
     });
 }
 
-// Renderizar tarjetas
+// Renderizar tarjetas usando nodos del DOM (seguro ante caracteres especiales)
 function renderizarGastos() {
     const filtro = filtroCategoria.value;
 
     const sumaTotal = todosLosGastos.reduce((acc, item) => acc + item.monto, 0);
     totalGastadoEl.textContent = `S/ ${sumaTotal.toFixed(2)}`;
-    totalItemsEl.textContent = todosLosGastos.length;
+    totalItemsEl.textContent = String(todosLosGastos.length);
 
     const gastosFiltrados = filtro === "Todos"
         ? todosLosGastos
-        : todosLosGastos.filter(g => g.categoria === filtro);
+        : todosLosGastos.filter((g) => g.categoria === filtro);
 
     listaGastos.innerHTML = "";
 
     if (gastosFiltrados.length === 0) {
-        listaGastos.innerHTML = `
-            <div class="empty-state">
-                <h3>[ INVENTARIO VACÍO ]</h3>
-                <p>No hay gastos registrados en esta categoría todavía.</p>
-            </div>
-        `;
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        const h3 = document.createElement("h3");
+        h3.textContent = "[ INVENTARIO VACÍO ]";
+        const p = document.createElement("p");
+        p.textContent = "No hay gastos registrados en esta categoría todavía.";
+        empty.append(h3, p);
+        listaGastos.appendChild(empty);
         return;
     }
 
@@ -272,52 +358,110 @@ function renderizarGastos() {
         const card = document.createElement("div");
         card.className = "expense-card";
 
-        const imagenHTML = gasto.imagen
-            ? `<div class="card-img-wrapper" onclick="abrirModal('${gasto.imagen}', '${gasto.titulo.replace(/'/g, "\\'")}')">
-                 <img src="${gasto.imagen}" alt="${gasto.titulo}">
-               </div>`
-            : "";
+        if (gasto.imagen) {
+            const imgWrapper = document.createElement("div");
+            imgWrapper.className = "card-img-wrapper";
 
-        const notasHTML = gasto.notas
-            ? `<p class="card-notes">${gasto.notas}</p>`
-            : `<p class="card-notes" style="font-style: italic; opacity: 0.5;">Sin notas adicionales</p>`;
+            const img = document.createElement("img");
+            img.src = gasto.imagen;
+            img.alt = gasto.titulo;
 
-        card.innerHTML = `
-            ${imagenHTML}
-            <div class="card-body">
-                <div class="card-top">
-                    <span class="cat-tag">${gasto.categoria}</span>
-                    <span class="card-date">${gasto.fecha}</span>
-                </div>
-                <h3 class="card-title">${gasto.titulo}</h3>
-                ${notasHTML}
-                <div class="card-footer">
-                    <span class="card-price">S/ ${gasto.monto.toFixed(2)}</span>
-                    <button class="btn-delete" onclick="eliminarGasto('${gasto.id}')">ELIMINAR</button>
-                </div>
-            </div>
-        `;
+            imgWrapper.appendChild(img);
+            imgWrapper.addEventListener("click", () => abrirModal(gasto.imagen, gasto.titulo));
+            card.appendChild(imgWrapper);
+        }
+
+        const body = document.createElement("div");
+        body.className = "card-body";
+
+        const top = document.createElement("div");
+        top.className = "card-top";
+
+        const catTag = document.createElement("span");
+        catTag.className = "cat-tag";
+        catTag.textContent = gasto.categoria;
+
+        const dateEl = document.createElement("span");
+        dateEl.className = "card-date";
+        dateEl.textContent = gasto.fecha;
+
+        top.append(catTag, dateEl);
+
+        const titleEl = document.createElement("h3");
+        titleEl.className = "card-title";
+        titleEl.textContent = gasto.titulo;
+
+        const notesEl = document.createElement("p");
+        notesEl.className = "card-notes";
+        if (gasto.notas) {
+            notesEl.textContent = gasto.notas;
+        } else {
+            notesEl.textContent = "Sin notas adicionales";
+            notesEl.classList.add("card-notes--empty");
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "card-footer";
+
+        const priceEl = document.createElement("span");
+        priceEl.className = "card-price";
+        priceEl.textContent = `S/ ${gasto.monto.toFixed(2)}`;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-delete";
+        delBtn.textContent = "ELIMINAR";
+        delBtn.addEventListener("click", () => eliminarGasto(gasto.id));
+
+        footer.append(priceEl, delBtn);
+        body.append(top, titleEl, notesEl, footer);
+        card.appendChild(body);
         listaGastos.appendChild(card);
     });
 }
 
-// Eliminar gasto
-window.eliminarGasto = async function (id) {
-    if (confirm("¿Seguro que quieres eliminar este ítem del inventario?")) {
-        await deleteDoc(doc(db, "gastos", id));
+// Eliminar gasto con validación de sesión
+async function eliminarGasto(id) {
+    if (!esUsuarioAutorizado(auth.currentUser)) {
+        alert("No estás autorizado para eliminar registros.");
+        return;
     }
-};
+
+    if (!id || typeof id !== "string") {
+        return;
+    }
+
+    if (confirm("¿Seguro que quieres eliminar este ítem del inventario?")) {
+        try {
+            await deleteDoc(doc(db, "gastos", id));
+        } catch (error) {
+            console.error("Error al eliminar:", error);
+            alert("No se pudo eliminar el registro. Revisa tu conexión o reglas de Firestore.");
+        }
+    }
+}
 
 filtroCategoria.addEventListener("change", renderizarGastos);
 
 // Modal imagen grande
-window.abrirModal = function (src, titulo) {
+function abrirModal(src, titulo) {
     modalImg.src = src;
+    modalImg.alt = titulo;
     modalCaption.textContent = titulo;
     modal.classList.remove("hidden");
-};
+}
 
-closeModal.addEventListener("click", () => modal.classList.add("hidden"));
+function cerrarModal() {
+    modal.classList.add("hidden");
+    modalImg.src = "";
+}
+
+closeModal.addEventListener("click", cerrarModal);
 modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.classList.add("hidden");
+    if (e.target === modal) cerrarModal();
+});
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+        cerrarModal();
+    }
 });
