@@ -19,13 +19,80 @@
 
 body {
     background-color: var(--bg-dark);
-    background-image: 
+    background-image:
         radial-gradient(circle at 15% 15%, rgba(0, 243, 255, 0.06) 0%, transparent 40%),
         radial-gradient(circle at 85% 85%, rgba(188, 19, 254, 0.06) 0%, transparent 40%);
     color: var(--text-main);
     font-family: 'Rajdhani', sans-serif;
     min-height: 100vh;
     padding: 20px;
+}
+
+/* PANTALLA DE ACCESO */
+.auth-gate {
+    min-height: calc(100vh - 40px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+}
+
+.auth-card {
+    max-width: 440px;
+    width: 100%;
+    border-top: 3px solid var(--neon-cyan);
+}
+
+.auth-title {
+    margin-top: 12px;
+    justify-content: center;
+}
+
+.auth-desc {
+    margin: 12px 0 20px;
+    opacity: 0.88;
+    line-height: 1.4;
+}
+
+.auth-status-msg {
+    margin-top: 14px;
+    font-size: 0.95rem;
+    color: #ff5566;
+    min-height: 1.2em;
+}
+
+.session-bar {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.user-badge {
+    font-size: 0.85rem;
+    color: var(--neon-cyan);
+    opacity: 0.9;
+}
+
+.btn-logout {
+    padding: 4px 12px;
+    font-size: 0.8rem;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    background: rgba(255, 42, 95, 0.14);
+    color: var(--neon-red);
+    border: 1px solid var(--neon-red);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.btn-logout:hover {
+    background: var(--neon-red);
+    color: #fff;
 }
 
 .container {
@@ -284,6 +351,7 @@ input:focus, select:focus, textarea:focus {
 .btn-cyber:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+    transform: none;
 }
 
 /* HISTORIAL / TARJETAS */
@@ -359,6 +427,7 @@ input:focus, select:focus, textarea:focus {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 8px;
+    gap: 8px;
 }
 
 .cat-tag {
@@ -381,6 +450,7 @@ input:focus, select:focus, textarea:focus {
     font-weight: 700;
     color: #fff;
     margin-bottom: 6px;
+    overflow-wrap: anywhere;
 }
 
 .card-notes {
@@ -390,6 +460,12 @@ input:focus, select:focus, textarea:focus {
     margin-bottom: 15px;
     flex: 1;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.card-notes--empty {
+    font-style: italic;
+    opacity: 0.55;
 }
 
 .card-footer {
@@ -463,16 +539,20 @@ input:focus, select:focus, textarea:focus {
     font-family: 'Orbitron', sans-serif;
     color: var(--neon-cyan);
     font-size: 1rem;
+    text-align: center;
 }
 
 .close-modal {
     position: absolute;
     top: 20px;
     right: 35px;
+    background: transparent;
+    border: none;
     color: #fff;
     font-size: 40px;
     font-weight: bold;
     cursor: pointer;
+    line-height: 1;
 }
 
 .close-modal:hover {
