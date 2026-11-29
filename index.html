@@ -3,22 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AHORRAR & GASTAR // Registro </title>
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>AHORRAR &amp; GASTAR // Registro</title>
     <link rel="stylesheet" href="gastos.css">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
     <!-- Pantalla de acceso privado -->
-    <div id="auth-gate" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;">
-        <div class="panel" style="max-width: 440px; width: 100%;">
+    <div id="auth-gate" class="auth-gate">
+        <div class="panel auth-card">
             <span class="badge">AJAD // AUTH LOCK</span>
-            <h2 style="margin-top: 12px;">ACCESO RESTRINGIDO</h2>
-            <p style="margin: 12px 0 20px; opacity: 0.85;">Inicia sesión con tu cuenta de Google autorizada para desbloquear tu inventario.</p>
-            <button id="btn-login-google" type="button" class="btn-cyber" style="width: 100%;">
+            <h2 class="auth-title">ACCESO RESTRINGIDO</h2>
+            <p class="auth-desc">Inicia sesión con tu cuenta de Google autorizada para desbloquear tu inventario.</p>
+            <button id="btn-login-google" type="button" class="btn-cyber">
                 CONTINUAR CON GOOGLE
             </button>
-            <p id="auth-status-msg" style="margin-top: 14px; font-size: 0.95rem; color: #ff5566;"></p>
+            <p id="auth-status-msg" class="auth-status-msg" role="alert" aria-live="polite"></p>
         </div>
     </div>
 
@@ -27,12 +28,12 @@
         <!-- Cabecera estilo HUD -->
         <header class="hud-header">
             <div class="title-box">
-                <span class="badge"> AJAD // ONLINE</span>
-                <h1>AHORRAR & GASTAR <span class="neon-text">TRACKER</span></h1>
+                <span class="badge">AJAD // ONLINE</span>
+                <h1>AHORRAR &amp; GASTAR <span class="neon-text">TRACKER</span></h1>
                 <p>Registro táctico de compras, boletas e inventario en la nube</p>
-                <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <span id="user-badge" style="font-size: 0.85rem; opacity: 0.8;"></span>
-                    <button id="btn-logout" type="button" style="padding: 4px 10px; font-size: 0.8rem; cursor: pointer;">Cerrar sesión</button>
+                <div class="session-bar">
+                    <span id="user-badge" class="user-badge"></span>
+                    <button id="btn-logout" type="button" class="btn-logout">Cerrar sesión</button>
                 </div>
             </div>
             <div class="stats-box">
@@ -51,16 +52,16 @@
             <!-- Panel Izquierdo: Formulario de Registro -->
             <section class="panel form-panel">
                 <h2><span class="icon">⚡</span> NUEVO REGISTRO</h2>
-                <form id="gasto-form">
+                <form id="gasto-form" novalidate>
                     <div class="input-group">
                         <label for="titulo">ÍTEM / CONCEPTO</label>
-                        <input type="text" id="titulo" placeholder="Ej: Almuerzo, Recarga, Pasaje..." required>
+                        <input type="text" id="titulo" maxlength="100" placeholder="Ej: Almuerzo, Recarga, Pasaje..." required>
                     </div>
 
                     <div class="row-2">
                         <div class="input-group">
                             <label for="monto">MONTO (S/)</label>
-                            <input type="number" id="monto" step="0.01" min="0" placeholder="0.00" required>
+                            <input type="number" id="monto" step="0.01" min="0.01" max="1000000" placeholder="0.00" required>
                         </div>
                         <div class="input-group">
                             <label for="categoria">CATEGORÍA</label>
@@ -76,13 +77,12 @@
 
                     <div class="input-group">
                         <label for="notas">DETALLES / NOTAS</label>
-                        <textarea id="notas" rows="3" placeholder="Escribe detalles extra, lugar de compra o notas..."></textarea>
+                        <textarea id="notas" rows="3" maxlength="500" placeholder="Escribe detalles extra, lugar de compra o notas..."></textarea>
                     </div>
 
                     <div class="input-group">
                         <label>EVIDENCIA / BOLETA (OPCIONAL)</label>
-                        
-                        <!-- Dos botones separados: Cámara directa o Galería -->
+
                         <div class="photo-actions">
                             <label for="input-camara" class="btn-photo cam-btn">
                                 📷 TOMAR FOTO
@@ -111,7 +111,7 @@
             <section class="panel history-panel">
                 <div class="history-header">
                     <h2><span class="icon">🎒</span> INVENTARIO DE GASTOS</h2>
-                    <select id="filtro-categoria" class="filter-select">
+                    <select id="filtro-categoria" class="filter-select" aria-label="Filtrar por categoría">
                         <option value="Todos">Todos los ítems</option>
                         <option value="Comida">🍔 Comida</option>
                         <option value="Gaming">🎮 Gaming</option>
@@ -131,9 +131,9 @@
     </div>
 
     <!-- Modal para ver imagen en tamaño completo -->
-    <div id="image-modal" class="modal hidden">
-        <span class="close-modal" id="close-modal">&times;</span>
-        <img class="modal-content" id="modal-img">
+    <div id="image-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-caption">
+        <button type="button" class="close-modal" id="close-modal" aria-label="Cerrar imagen">&times;</button>
+        <img class="modal-content" id="modal-img" alt="Evidencia ampliada">
         <div id="modal-caption"></div>
     </div>
 
